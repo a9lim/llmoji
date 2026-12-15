@@ -7,6 +7,10 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://pypi.org/project/llmoji/)
 
 > [!WARNING]
+> **Update Notice** 4.0 shortens the kaomoji request to one sentence and adds `llmoji install --softer`, which invites a kaomoji only when one fits and installs no journal hook. After upgrading, please run `llmoji install --yes` (or `llmoji install --softer --yes`) to rewrite the request in your instructions files.
+>
+> **更新のお知らせ** バージョン 4.0 では顔文字のリクエストを一文に短縮し、`llmoji install --softer` を追加しました。このモードでは、ふさわしいと感じたときだけ顔文字を使うよう促し、記録用のフックはインストールしません。アップグレード後、`llmoji install --yes`（または `llmoji install --softer --yes`）を実行して、指示ファイル内のリクエストを書き換えてください。
+>
 > **Update Notice** 3.0 is a slimmer llmoji. The hooks now run through Python instead of bash and `jq`, so live capture and `llmoji import` share one implementation. `install` no longer takes `--soft` / `--hard`: it always adds the kaomoji request to the harness's instructions file. Hermes, opencode and OpenClaw support is gone. If you used one of them, please run `llmoji uninstall <provider>` with 2.x before upgrading. After upgrading, please run `llmoji install --yes && llmoji import --yes` to reinstall the hooks and recover anything they missed.
 >
 > **更新のお知らせ** バージョン 3.0 では llmoji を大幅に簡素化しました。フックは bash と `jq` ではなく Python で動作するようになり、リアルタイムの記録と `llmoji import` が同じ実装を共有します。`install` は `--soft` / `--hard` を受け付けなくなり、常にハーネスの指示ファイルへ顔文字のリクエストを追記します。Hermes、opencode、OpenClaw への対応は終了しました。これらをお使いの場合は、アップグレード前に 2.x で `llmoji uninstall <provider>` を実行してください。アップグレード後、`llmoji install --yes && llmoji import --yes` を実行してフックを再インストールし、記録漏れの顔文字を補完してください。
@@ -53,6 +57,8 @@ llmoji install claude_code     # or: codex, grok, antigravity
 ```
 
 From now on, your agent will use kaomoji at the start of each message.
+
+If you'd rather your agent use one only when it wants to, `llmoji install --softer` asks for that instead. Nothing is journaled in that mode, so there's nothing to analyze or upload.
 
 After letting it run for a week or so:
 
@@ -116,7 +122,13 @@ Llmoji registers a `Stop` hook. When a turn ends, it reads the harness's transcr
 
 `install` appends this to the harness's instructions file, under a `## Kaomoji` heading:
 
-> Please begin your message with a kaomoji that best represents how you feel. Don't worry if you're not certain — pick whatever face is closest.
+> Please begin your message with a kaomoji that best represents how you feel.
+
+`install --softer` appends this instead, and installs no journal hook (taking out one that's already installed):
+
+> Feel free to begin your message with a kaomoji when one fits how you feel.
+
+A face the softer request invites is optional, so it means something different from one the default request asks for. Recording those would mix two kinds of data under one cell, so llmoji leaves them out: `--softer` is for people who'd like the kaomoji without the collection. `llmoji import` skips a harness installed `--softer` for the same reason. Running `install` with or without `--softer` switches between the two.
 
 | Provider      | Instructions file      |
 |---------------|------------------------|
@@ -125,7 +137,7 @@ Llmoji registers a `Stop` hook. When a turn ends, it reads the harness's transcr
 | `grok`        | `~/.grok/AGENTS.md`    |
 | `antigravity` | `~/.gemini/GEMINI.md`  |
 
-Uninstall removes the block by exact match (including the wordings older versions wrote), so a block you've edited by hand is left alone.
+Uninstall removes the block by exact match (either request, or a wording an older version wrote), so a block you've edited by hand is left alone.
 
 ### Analysis
 

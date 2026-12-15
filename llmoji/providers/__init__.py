@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .antigravity import AntigravityProvider
-from .base import Provider, ProviderStatus, SettingsCorruptError
+from .base import Mode, Provider, ProviderStatus, SettingsCorruptError
 from .claude_code import ClaudeCodeProvider
 from .codex import CodexProvider
 from .grok import GrokProvider
@@ -29,6 +29,7 @@ __all__ = [
     "ClaudeCodeProvider",
     "CodexProvider",
     "GrokProvider",
+    "Mode",
     "Provider",
     "ProviderStatus",
     "SettingsCorruptError",

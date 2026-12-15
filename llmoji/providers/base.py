@@ -5,6 +5,12 @@ goes and how the harness registers it, which instructions file the
 kaomoji request is appended to, how to read the harness's transcripts
 into journal rows, and where its journal lives.
 
+Install has two modes. ``default`` appends :data:`NUDGE_MESSAGE` and
+installs the journal hook. ``softer`` appends
+:data:`SOFTER_NUDGE_MESSAGE`, which invites a face rather than asking
+for one, and installs no hook: optional faces would mean something
+other than the corpus's, so they aren't recorded.
+
 The installed hook is a shim that runs ``python -m llmoji.hook <name>``
 with the interpreter that installed it. Live capture and ``llmoji
 import`` therefore share every line of transcript decoding: a live row
@@ -20,23 +26,29 @@ import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from .._util import atomic_write_text, write_json
 from ..scrape import ScrapeRow
-from ..synth_prompts import LEGACY_NUDGE_MESSAGES, NUDGE_MESSAGE
+from ..synth_prompts import LEGACY_NUDGE_MESSAGES, NUDGE_MESSAGE, SOFTER_NUDGE_MESSAGE
+
+Mode = Literal["default", "softer"]
+MODES: tuple[Mode, ...] = ("default", "softer")
 
 DOC_HEADING = "## Kaomoji"
+DOC_BLOCKS: dict[Mode, str] = {
+    "default": f"{DOC_HEADING}\n\n{NUDGE_MESSAGE}",
+    "softer": f"{DOC_HEADING}\n\n{SOFTER_NUDGE_MESSAGE}",
+}
 
-# Every block install has ever appended, current first. Uninstall and
-# re-install strip whichever is present; the current block must stay
-# first because the pre-2.1 wording is a prefix of today's.
-_DOC_BLOCKS = tuple(
+# Every block install has ever appended, both current ones included.
+# Install and uninstall strip all of them, each only where it stands as
+# a whole paragraph: today's default wording is a prefix of 2.1's.
+_KNOWN_BLOCKS = tuple(
     f"{heading}\n\n{message}"
     for heading in (DOC_HEADING, "# Kaomoji")
-    for message in (NUDGE_MESSAGE, *LEGACY_NUDGE_MESSAGES)
+    for message in (NUDGE_MESSAGE, SOFTER_NUDGE_MESSAGE, *LEGACY_NUDGE_MESSAGES)
 )
-DOC_BLOCK = _DOC_BLOCKS[0]
 
 
 class _HomePath:
@@ -73,9 +85,10 @@ class SettingsCorruptError(RuntimeError):
 @dataclass
 class ProviderStatus:
     name: str
-    installed: bool  # hook file present and registered with the harness
-    hook_current: bool  # hook file is what install would write now
-    doc_current: bool  # the current kaomoji block is in doc_path
+    mode: Mode | None  # which current kaomoji block doc_path holds
+    hook_exists: bool  # the hook script is on disk
+    registered: bool  # the harness's settings name the hook
+    hook_current: bool  # the hook script is what install would write now
     settings_error: str | None
     hook_path: Path
     settings_path: Path
@@ -84,13 +97,21 @@ class ProviderStatus:
     journal_bytes: int
 
     @property
+    def installed(self) -> bool:
+        """The journal hook is on disk and registered."""
+        return self.hook_exists and self.registered
+
+    @property
     def healthy(self) -> bool:
-        return (
-            self.installed
-            and self.hook_current
-            and self.doc_current
-            and self.settings_error is None
-        )
+        """What the block's mode installs is in place, and the hook is
+        absent where the mode leaves it out."""
+        if self.settings_error is not None:
+            return False
+        if self.mode == "default":
+            return self.installed and self.hook_current
+        if self.mode == "softer":
+            return not (self.hook_exists or self.registered)
+        return False
 
 
 class Provider:
@@ -151,24 +172,35 @@ class Provider:
             "exit 0\n"
         )
 
-    def install(self) -> None:
-        """Idempotent: register the hook, write it, append the kaomoji
-        block to the instructions file. Registration runs first so a
-        corrupt settings file is refused before anything is written."""
-        self._register()
-        self.hooks_dir.mkdir(parents=True, exist_ok=True)
-        self.journal_path.parent.mkdir(parents=True, exist_ok=True)
-        self.hook_path.write_text(self.render_hook())
-        self.hook_path.chmod(0o755)
+    @property
+    def mode(self) -> Mode | None:
+        """The mode of the kaomoji block in the instructions file."""
+        return doc_mode(_read(self.doc_path))
+
+    def install(self, mode: Mode = "default") -> None:
+        """Idempotent, and switches modes. ``default``: register the
+        hook, write it, append the kaomoji block. ``softer``: take out
+        any hook and its registration, append the softer block. The
+        settings file is read first, so a corrupt one is refused before
+        anything is written."""
+        if mode == "softer":
+            load_json_strict(self.settings_path)
+            self._remove_hook()
+        else:
+            self._register()
+            self.hooks_dir.mkdir(parents=True, exist_ok=True)
+            self.journal_path.parent.mkdir(parents=True, exist_ok=True)
+            self.hook_path.write_text(self.render_hook())
+            self.hook_path.chmod(0o755)
         text = _read(self.doc_path)
-        merged = _merge_doc_block(text)
+        merged = _merge_doc_block(text, mode)
         if merged != text:
             atomic_write_text(self.doc_path, merged)
 
     def uninstall(self) -> None:
-        """Idempotent inverse of :meth:`install`. The journal stays."""
-        self._unregister()
-        self.hook_path.unlink(missing_ok=True)
+        """Idempotent inverse of :meth:`install` in either mode. The
+        journal stays."""
+        self._remove_hook()
         text = _read(self.doc_path)
         stripped = _strip_doc_block(text)
         if stripped == text:
@@ -186,13 +218,10 @@ class Provider:
             hook_current = False
         return ProviderStatus(
             name=self.name,
-            installed=(
-                self.hook_path.exists()
-                and settings_error is None
-                and self._is_registered()
-            ),
+            mode=self.mode,
+            hook_exists=self.hook_path.exists(),
+            registered=settings_error is None and self._is_registered(),
             hook_current=hook_current,
-            doc_current=DOC_BLOCK in _read(self.doc_path),
             settings_error=settings_error,
             hook_path=self.hook_path,
             settings_path=self.settings_path,
@@ -203,6 +232,10 @@ class Provider:
                 if self.journal_path.exists() else 0
             ),
         )
+
+    def _remove_hook(self) -> None:
+        self._unregister()
+        self.hook_path.unlink(missing_ok=True)
 
     # --- registration: hooks[<event>][i].hooks[j].command ---
 
@@ -321,26 +354,46 @@ def _read(path: Path) -> str:
     return path.read_text() if path.exists() else ""
 
 
-def _strip_doc_block(text: str) -> str:
-    """``text`` without the first kaomoji block install wrote, and
-    without the blank line install put before it. A hand-edited block
-    matches nothing and is left alone."""
-    for block in _DOC_BLOCKS:
-        start = text.find(block)
-        if start == -1:
-            continue
+def _find_block(text: str, block: str) -> int:
+    """Where ``block`` stands in ``text`` as whole lines (a line start
+    before it, a line end or the end of the text after it), or -1."""
+    start = text.find(block)
+    while start != -1:
         end = start + len(block)
-        if text[end:end + 1] == "\n":
-            end += 1
-        if text[max(start - 2, 0):start] == "\n\n":
-            start -= 1
-        return text[:start] + text[end:]
+        if (start == 0 or text[start - 1] == "\n") and text[end:end + 1] in ("", "\n"):
+            return start
+        start = text.find(block, start + 1)
+    return -1
+
+
+def doc_mode(text: str) -> Mode | None:
+    """The mode whose current kaomoji block ``text`` holds, if any."""
+    for mode in MODES:
+        if _find_block(text, DOC_BLOCKS[mode]) != -1:
+            return mode
+    return None
+
+
+def _strip_doc_block(text: str) -> str:
+    """``text`` without any kaomoji block install wrote, and without the
+    blank line install put before each. A hand-edited block matches
+    nothing and is left alone."""
+    for block in _KNOWN_BLOCKS:
+        while (start := _find_block(text, block)) != -1:
+            end = start + len(block)
+            if text[end:end + 1] == "\n":
+                end += 1
+            if text[max(start - 2, 0):start] == "\n\n":
+                start -= 1
+            text = text[:start] + text[end:]
     return text
 
 
-def _merge_doc_block(text: str) -> str:
+def _merge_doc_block(text: str, mode: Mode = "default") -> str:
+    """``text`` with ``mode``'s block at the end and no other."""
     text = _strip_doc_block(text)
+    block = DOC_BLOCKS[mode]
     if not text:
-        return DOC_BLOCK + "\n"
+        return block + "\n"
     sep = "" if text.endswith("\n\n") else "\n" if text.endswith("\n") else "\n\n"
-    return text + sep + DOC_BLOCK + "\n"
+    return text + sep + block + "\n"

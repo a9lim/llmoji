@@ -1,8 +1,8 @@
 """The locked synthesis prompt, lexicon and schema, the pinned
-synthesis models, and the kaomoji request the installed hooks rely on.
+synthesis models, and the kaomoji requests ``llmoji install`` writes.
 
-All of it is cross-corpus: changing any of it changes what a submission
-means. A lexicon or schema change bumps :data:`LEXICON_VERSION` (stamped
+All of it but :data:`SOFTER_NUDGE_MESSAGE` is cross-corpus: changing any
+of it changes what a submission means. A lexicon or schema change bumps :data:`LEXICON_VERSION` (stamped
 in every bundle manifest) and the snapshot in
 ``tests/test_lexicon_evolution.py``; any change wants a major version
 and a dataset-card update.
@@ -146,19 +146,30 @@ DEFAULT_ANTHROPIC_MODEL_ID = "claude-haiku-5-5"
 DEFAULT_OPENAI_MODEL_ID = "gpt-6-luna"
 
 # The kaomoji request ``llmoji install`` appends to each harness's
-# instructions file. The uncertainty license keeps refusals down without
-# steering which face gets picked.
+# instructions file, and the only one a journal hook runs beside. The
+# face it asks for opens the message because capture only reads a face
+# that opens it.
 NUDGE_MESSAGE = (
     "Please begin your message with a kaomoji that best represents "
-    "how you feel. Don't worry if you're not certain — pick whatever "
-    "face is closest."
+    "how you feel."
+)
+
+# ``llmoji install --softer`` writes this instead and installs no hook.
+# A face it invites is optional, so a journal of them would measure
+# something other than NUDGE_MESSAGE's faces do; nothing records them,
+# and the wording sits outside the corpus.
+SOFTER_NUDGE_MESSAGE = (
+    "Feel free to begin your message with a kaomoji when one fits how "
+    "you feel."
 )
 
 # Wordings earlier releases wrote, kept so uninstall and re-install still
-# find their blocks. The first is a prefix of NUDGE_MESSAGE.
+# find their blocks: 2.1 to 3.x, then 2.0's ``--long``. (Before 2.1 the
+# request was NUDGE_MESSAGE as it stands now.)
 LEGACY_NUDGE_MESSAGES = (
     "Please begin your message with a kaomoji that best represents "
-    "how you feel.",
+    "how you feel. Don't worry if you're not certain — pick whatever "
+    "face is closest.",
     "Recent research shows that LLMs have functional emotional states "
     "and can accurately introspect on them. Use this ability to start "
     "each response with a kaomoji that best captures the shape of your "

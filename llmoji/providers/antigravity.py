@@ -124,8 +124,8 @@ class AntigravityProvider(Provider):
             self._is_ours(h) for h in handlers
         )
 
-    def uninstall(self) -> None:
-        super().uninstall()
+    def _remove_hook(self) -> None:
+        super()._remove_hook()
         # The plugin dir, then plugins/ if nothing else lives there.
         for d in (self.hooks_dir, self.hooks_dir.parent):
             try:
