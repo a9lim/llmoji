@@ -16,9 +16,12 @@ import pytest
 
 from llmoji import cli
 from llmoji._util import atomic_write_text
-from llmoji.providers import PROVIDERS, SettingsCorruptError, get_provider
-from llmoji.providers.base import DOC_BLOCK, _merge_doc_block, _strip_doc_block, same_command
-from llmoji.synth_prompts import LEGACY_NUDGE_MESSAGES
+from llmoji.providers import PROVIDERS, Mode, SettingsCorruptError, get_provider
+from llmoji.providers.base import DOC_BLOCKS, _merge_doc_block, _strip_doc_block, doc_mode, same_command
+from llmoji.synth_prompts import LEGACY_NUDGE_MESSAGES, NUDGE_MESSAGE
+
+DOC_BLOCK = DOC_BLOCKS["default"]
+SOFT_BLOCK = DOC_BLOCKS["softer"]
 
 PROSE = "# My rules\n\nBe kind.\n"
 
@@ -44,7 +47,7 @@ def test_install_roundtrip(name: str) -> None:
     p.install()
     p.install()  # idempotent
     s = p.status()
-    assert s.healthy, s
+    assert s.healthy and s.mode == "default", s
     assert p.doc_path.read_text() == PROSE + "\n" + DOC_BLOCK + "\n"
     assert os.access(p.hook_path, os.X_OK)
     assert p.hook_path.read_text().count(f"-m llmoji.hook {name}") == 1
@@ -52,9 +55,77 @@ def test_install_roundtrip(name: str) -> None:
     p.uninstall()
     p.uninstall()
     s = p.status()
-    assert not s.installed and not s.doc_current
+    assert not s.installed and s.mode is None and not s.healthy
     assert p.doc_path.read_text() == PROSE
     assert not p.hook_path.exists()
+
+
+# --- --softer ---
+
+
+@pytest.mark.parametrize("name", list(PROVIDERS))
+def test_softer_switches_off_the_hook_and_back(name: str) -> None:
+    p = get_provider(name)
+    p.doc_path.parent.mkdir(parents=True, exist_ok=True)
+    p.doc_path.write_text(PROSE)
+    p.install()
+    p.install("softer")
+    p.install("softer")  # idempotent
+    s = p.status()
+    assert s.healthy and s.mode == "softer", s
+    assert not s.hook_exists and not s.registered
+    assert p.doc_path.read_text() == PROSE + "\n" + SOFT_BLOCK + "\n"
+
+    p.install()
+    s = p.status()
+    assert s.healthy and s.mode == "default", s
+    assert p.doc_path.read_text() == PROSE + "\n" + DOC_BLOCK + "\n"
+
+    p.install("softer")
+    p.uninstall()
+    assert p.status().mode is None
+    assert p.doc_path.read_text() == PROSE
+
+
+def test_softer_leaves_no_registration_files(sandbox_home: Path) -> None:
+    """Grok's hook file and Antigravity's plugin are llmoji's own: an
+    empty one would sit in the harness's hook list."""
+    for name in ("grok", "antigravity"):
+        get_provider(name).install()
+        get_provider(name).install("softer")
+    assert not (sandbox_home / ".grok" / "hooks" / "llmoji.json").exists()
+    assert not (sandbox_home / ".gemini" / "config" / "plugins").exists()
+    codex = get_provider("codex")
+    codex.install()
+    codex.install("softer")
+    assert _json(codex.settings_path) == {}
+
+
+def test_softer_from_scratch_writes_only_the_block() -> None:
+    p = get_provider("claude_code")
+    p.install("softer")
+    assert p.doc_path.read_text() == SOFT_BLOCK + "\n"
+    assert not p.settings_path.exists() and not p.hooks_dir.exists()
+    assert p.status().healthy
+
+
+def test_a_hook_left_beside_the_softer_block_is_unhealthy(capsys: pytest.CaptureFixture[str]) -> None:
+    p = get_provider("codex")
+    p.install("softer")
+    p.hook_path.parent.mkdir(parents=True)
+    p.hook_path.write_text(p.render_hook())
+    assert not p.status().healthy
+    assert cli.main(["status"]) == 0
+    assert "journal hook still installed — `llmoji install --softer codex`" in capsys.readouterr().out
+
+
+def test_softer_refuses_corrupt_settings_before_writing() -> None:
+    p = get_provider("claude_code")
+    p.settings_path.parent.mkdir(parents=True)
+    p.settings_path.write_text("{broken")
+    with pytest.raises(SettingsCorruptError):
+        p.install("softer")
+    assert not p.doc_path.exists()
 
 
 def test_json_registration_shape_and_neighbours(sandbox_home: Path) -> None:
@@ -197,12 +268,32 @@ def test_merge_doc_block() -> None:
 @pytest.mark.parametrize("old", [
     f"## Kaomoji\n\n{LEGACY_NUDGE_MESSAGES[0]}",
     f"## Kaomoji\n\n{LEGACY_NUDGE_MESSAGES[1]}",
+    f"# Kaomoji\n\n{NUDGE_MESSAGE}",
     f"# Kaomoji\n\n{LEGACY_NUDGE_MESSAGES[0]}",
 ])
-def test_earlier_releases_blocks_are_replaced_and_stripped(old: str) -> None:
+@pytest.mark.parametrize("mode", ["default", "softer"])
+def test_earlier_releases_blocks_are_replaced_and_stripped(old: str, mode: Mode) -> None:
     doc = PROSE + "\n" + old + "\n"
-    assert _merge_doc_block(doc) == PROSE + "\n" + DOC_BLOCK + "\n"
+    assert doc_mode(doc) is None
+    assert _merge_doc_block(doc, mode) == PROSE + "\n" + DOC_BLOCKS[mode] + "\n"
     assert _strip_doc_block(doc) == PROSE
+
+
+def test_the_3x_block_is_not_read_as_its_prefix() -> None:
+    """Today's default wording opens 2.1–3.x's, which carries on along
+    the same line: matching it as a substring would call the old block
+    current and leave its second sentence behind on strip."""
+    assert LEGACY_NUDGE_MESSAGES[0].startswith(NUDGE_MESSAGE)
+    doc = f"## Kaomoji\n\n{LEGACY_NUDGE_MESSAGES[0]}"
+    assert doc_mode(doc) is None
+    assert _strip_doc_block(doc) == ""
+    assert _merge_doc_block(doc) == DOC_BLOCK + "\n"
+
+
+def test_every_block_is_stripped_when_two_were_left() -> None:
+    doc = PROSE + "\n" + DOC_BLOCK + "\n\n" + SOFT_BLOCK + "\n"
+    assert _strip_doc_block(doc) == PROSE
+    assert _merge_doc_block(doc, "softer") == PROSE + "\n" + SOFT_BLOCK + "\n"
 
 
 def test_a_hand_edited_block_is_left_alone() -> None:
@@ -256,8 +347,38 @@ def test_cli_status_json(capsys: pytest.CaptureFixture[str]) -> None:
     out = json.loads(capsys.readouterr().out)
     by_name = {p["name"]: p for p in out["providers"]}
     assert list(by_name) == list(PROVIDERS)
-    assert by_name["codex"]["healthy"] and not by_name["claude_code"]["installed"]
+    assert by_name["codex"]["healthy"] and by_name["codex"]["mode"] == "default"
+    assert not by_name["claude_code"]["installed"] and by_name["claude_code"]["mode"] is None
     assert out["stats"]["rows_total"] == 0
+
+
+def test_cli_install_softer(sandbox_home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (sandbox_home / ".claude").mkdir()
+    (sandbox_home / ".codex").mkdir()
+    assert cli.main(["install", "--yes"]) == 0
+    assert cli.main(["install", "--softer", "--yes"]) == 0
+    assert "installed codex --softer" in capsys.readouterr().out
+    assert cli.main(["status", "--json"]) == 0
+    by_name = {p["name"]: p for p in json.loads(capsys.readouterr().out)["providers"]}
+    for name in ("claude_code", "codex"):
+        assert by_name[name]["mode"] == "softer" and by_name[name]["healthy"]
+        assert not by_name[name]["installed"]
+    assert cli.main(["status"]) == 0
+    assert "ok, softer" in capsys.readouterr().out
+
+
+def test_cli_import_skips_a_softer_harness(sandbox_home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Its sessions hold optional faces; replaying them into the journal
+    would mix them with the ones the default request asked for."""
+    get_provider("codex").install("softer")
+    assert cli.main(["import", "codex"]) == 2
+    assert "skipping codex: installed --softer" in capsys.readouterr().err
+    assert not get_provider("codex").journal_path.exists()
+    get_provider("claude_code").install()
+    assert cli.main(["import", "--yes"]) == 0
+    captured = capsys.readouterr()
+    assert "skipping codex" in captured.err and "claude_code: replayed" in captured.out
+    assert "codex:" not in captured.out
 
 
 def test_cli_status_stats_counts_rows_and_faces(sandbox_home: Path, capsys: pytest.CaptureFixture[str]) -> None:

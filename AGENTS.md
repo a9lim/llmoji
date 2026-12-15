@@ -13,6 +13,9 @@ data collection only, with no torch or matplotlib.
 
 As of 2026-10-25 the dataset has exactly one submission, a9's own; the
 users llmoji answers to are a9's machines and anyone who might submit.
+llmoji-study was archived on 2026-11-21 with the study finished, and
+since 2026-12-15 a9's machines run `install --softer`, which journals
+nothing: their journals hold what was captured up to then.
 
 ## Pipeline
 
@@ -86,6 +89,8 @@ PR body, hand-edit the dataset card, and expect a major version.
   (`~/.claude/CLAUDE.md`), `codex` (`~/.codex/AGENTS.md`), `grok`
   (`~/.grok/AGENTS.md`), `antigravity` (`~/.gemini/GEMINI.md`). The
   block is `## Kaomoji\n\n<NUDGE_MESSAGE>` appended at EOF.
+  `SOFTER_NUDGE_MESSAGE` isn't on this list: `--softer` installs no
+  hook, so nothing its wording asks for reaches a corpus.
 
 Free to change: everything else, including the cache key derivation,
 `INSTANCE_SAMPLE_CAP` / seed, `ScrapeRow`, CLI flags beyond the targets
@@ -94,7 +99,9 @@ and backends.
 ## Commands
 
 ```
-llmoji install [<provider>] [--yes]     hook + registration + doc block;
+llmoji install [<provider>] [--softer] [--yes]
+                                        hook + registration + doc block;
+                                        --softer: softer block, no hook;
                                         no provider: every harness found
 llmoji uninstall [<provider>] [--yes]   inverse; journals kept
 llmoji status [--provider P] [--stats] [--top N] [--json]
@@ -182,8 +189,30 @@ because its text no longer matches `render_hook`. Python start-up plus
 the imports costs about 45 ms per Stop.
 
 On a9's machines llmoji is an editable install in the shared uv venv, so
-the live hooks run this checkout. A broken `llmoji.hook` import on `dev`
-silently stops capture everywhere until fixed (errors land in the log).
+a hook installed there runs this checkout, and a broken `llmoji.hook`
+import on `dev` would silently stop its capture (errors land in the
+log). Under `--softer` they have no hook to break.
+
+### `--softer` journals nothing
+
+`install --softer` writes `SOFTER_NUDGE_MESSAGE` ("Feel free to begin
+your message with a kaomoji when one fits how you feel.") and takes out
+the hook and its registration; a plain `install` puts them back. Faces
+the softer wording invites are optional, so they measure something
+other than the default's do, and capture would see only the ones that
+happened to open a message. Recording them would put two instruments in
+one cell with nothing to tell them apart, which is how 2.0's
+`--long`/`--short` arms ended up unrecoverable. So nothing records
+them: `import` skips a harness whose block is the softer one, since its
+sessions now mix both kinds.
+
+The block in the instructions file is the mode. `status` reports it as
+`mode` (`default`, `softer` or `null`), and `healthy` means what that
+mode installs is in place: the current hook for `default`, no hook and
+no registration for `softer`. Blocks match only as whole lines, because
+today's default wording opens 2.1–3.x's, which goes on along the same
+line; a substring match would call the old block current and strip
+would leave its second sentence behind.
 
 ### The live append and the fold
 
@@ -222,9 +251,9 @@ the repo. A `$HOME`-spelled registration counts as ours
 `~/.grok/hooks/llmoji.json` and Antigravity's plugin directory are
 llmoji's own and are deleted once empty.
 
-Uninstall strips the current doc block or any wording or heading an
-earlier release wrote (`synth_prompts.LEGACY_NUDGE_MESSAGES`, `# Kaomoji`);
-a hand-edited block is left alone.
+Install and uninstall strip either current block and any wording or
+heading an earlier release wrote (`synth_prompts.LEGACY_NUDGE_MESSAGES`,
+`# Kaomoji`); a hand-edited block is left alone.
 
 ### Synthesis output is validated
 
@@ -282,8 +311,8 @@ llmoji-study are CC-BY-SA-4.0.
 ### Downstream consumers
 
 - `~/Work/meta/bootstrap/lib.sh` (`kaomoji_hooks`) reads `llmoji status
-  --provider P --json` for `providers[0].healthy` and runs `llmoji
-  install P` when it's false.
+  --provider P --json` for `providers[0].mode` and `.healthy`, and runs
+  `llmoji install --softer P` unless they're `softer` and true.
 - [`llmoji-experiment`](https://github.com/a9lim/llmoji-experiment)
   (archived 2026-11-20, read-only) imported `canonicalize_kaomoji`,
   `extract`, `is_kaomoji_candidate`, `iter_journal`, `iter_claude_export`
