@@ -7,9 +7,9 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://pypi.org/project/llmoji/)
 
 > [!WARNING]
-> **Update Notice** 4.0 shortens the kaomoji request to one sentence and adds `llmoji install --softer`, which invites a kaomoji only when one fits and installs no journal hook. After upgrading, please run `llmoji install --yes` (or `llmoji install --softer --yes`) to rewrite the request in your instructions files.
+> **Update Notice** 5.0 turns the kaomoji request into an invitation: your agent opens a message with a kaomoji when one fits, rather than every time, and the journal keeps the faces it chose. `llmoji install --soft` replaces 4.0's `--softer`: it invites a kaomoji anywhere in a message and installs no journal hook. (2.x had a `--soft` flag that meant something else.) After upgrading, please run `llmoji install --yes` (or `llmoji install --soft --yes`) to rewrite the request in your instructions files. A journal you kept across the upgrade holds both kinds of face.
 >
-> **更新のお知らせ** バージョン 4.0 では顔文字のリクエストを一文に短縮し、`llmoji install --softer` を追加しました。このモードでは、ふさわしいと感じたときだけ顔文字を使うよう促し、記録用のフックはインストールしません。アップグレード後、`llmoji install --yes`（または `llmoji install --softer --yes`）を実行して、指示ファイル内のリクエストを書き換えてください。
+> **更新のお知らせ** バージョン 5.0 では、顔文字のリクエストを「お願い」から「お誘い」に変えました。エージェントは毎回ではなく、ふさわしいと感じたときにメッセージの冒頭へ顔文字を付け、ジャーナルにはエージェントが自ら選んだ顔文字が記録されます。4.0 の `--softer` は `llmoji install --soft` に置き換わりました。このモードでは、メッセージのどこにでも顔文字を使うよう促し、記録用のフックはインストールしません（2.x の `--soft` とは意味が異なります）。アップグレード後、`llmoji install --yes`（または `llmoji install --soft --yes`）を実行して、指示ファイル内のリクエストを書き換えてください。アップグレードをまたいで使い続けたジャーナルには、両方の種類の顔文字が混在します。
 >
 > **Update Notice** 3.0 is a slimmer llmoji. The hooks now run through Python instead of bash and `jq`, so live capture and `llmoji import` share one implementation. `install` no longer takes `--soft` / `--hard`: it always adds the kaomoji request to the harness's instructions file. Hermes, opencode and OpenClaw support is gone. If you used one of them, please run `llmoji uninstall <provider>` with 2.x before upgrading. After upgrading, please run `llmoji install --yes && llmoji import --yes` to reinstall the hooks and recover anything they missed.
 >
@@ -17,7 +17,7 @@
 
 Llmoji is a small CLI that makes your agents cuter. (´-ω-`)
 
-Llmoji configures your agent to start each message with a kaomoji. It locally saves them, and provides tools to summarize and upload the aggregated meaning per face to contribute to a shared database.
+Llmoji invites your agent to open a message with a kaomoji whenever one fits. It locally saves them, and provides tools to summarize and upload the aggregated meaning per face to contribute to a shared database.
 
 The companion research repo [`llmoji-study`](https://github.com/a9lim/llmoji-study) is where this data is processed.
 
@@ -56,9 +56,9 @@ llmoji install                 # autodetect
 llmoji install claude_code     # or: codex, grok, antigravity
 ```
 
-From now on, your agent will use kaomoji at the start of each message.
+From now on, your agent may open a message with a kaomoji whenever one fits.
 
-If you'd rather your agent use one only when it wants to, `llmoji install --softer` asks for that instead. Nothing is journaled in that mode, so there's nothing to analyze or upload.
+If you'd like the kaomoji without the collection, `llmoji install --soft` invites one anywhere in a message and journals nothing, so there's nothing to analyze or upload.
 
 After letting it run for a week or so:
 
@@ -122,13 +122,15 @@ Llmoji registers a `Stop` hook. When a turn ends, it reads the harness's transcr
 
 `install` appends this to the harness's instructions file, under a `## Kaomoji` heading:
 
-> Please begin your message with a kaomoji that best represents how you feel.
-
-`install --softer` appends this instead, and installs no journal hook (taking out one that's already installed):
-
 > Feel free to begin your message with a kaomoji when one fits how you feel.
 
-A face the softer request invites is optional, so it means something different from one the default request asks for. Recording those would mix two kinds of data under one cell, so llmoji leaves them out: `--softer` is for people who'd like the kaomoji without the collection. `llmoji import` skips a harness installed `--softer` for the same reason. Running `install` with or without `--softer` switches between the two.
+It asks for the start of the message because the hook only reads a kaomoji that opens one. Before 5.0 the request asked for a face on every message ("Please begin your message with a kaomoji that best represents how you feel."), so bundles from 4.x and earlier hold faces the agent was asked for, and later ones hold faces it chose to add; each bundle's manifest records the version.
+
+`install --soft` appends this instead, and installs no journal hook (taking out one that's already installed):
+
+> Feel free to use kaomoji when one fits how you feel.
+
+Nothing reads those faces, so the request doesn't say where they go. `llmoji import` skips a harness installed `--soft`, since its sessions hold faces from anywhere in a message. Running `install` with or without `--soft` switches between the two.
 
 | Provider      | Instructions file      |
 |---------------|------------------------|

@@ -1,7 +1,7 @@
 """The locked synthesis prompt, lexicon and schema, the pinned
 synthesis models, and the kaomoji requests ``llmoji install`` writes.
 
-All of it but :data:`SOFTER_NUDGE_MESSAGE` is cross-corpus: changing any
+All of it but :data:`SOFT_NUDGE_MESSAGE` is cross-corpus: changing any
 of it changes what a submission means. A lexicon or schema change bumps :data:`LEXICON_VERSION` (stamped
 in every bundle manifest) and the snapshot in
 ``tests/test_lexicon_evolution.py``; any change wants a major version
@@ -146,27 +146,28 @@ DEFAULT_ANTHROPIC_MODEL_ID = "claude-haiku-5-5"
 DEFAULT_OPENAI_MODEL_ID = "gpt-6-luna"
 
 # The kaomoji request ``llmoji install`` appends to each harness's
-# instructions file, and the only one a journal hook runs beside. The
-# face it asks for opens the message because capture only reads a face
-# that opens it.
+# instructions file, and the only one a journal hook runs beside. Since
+# 5.0 it invites a face rather than asking for one, so a journal holds
+# the faces a model chose to add; bundles from 4.x and earlier hold faces
+# it was asked for, and each manifest's ``llmoji_version`` says which.
+# The face opens the message because capture only reads a face that
+# opens it.
 NUDGE_MESSAGE = (
-    "Please begin your message with a kaomoji that best represents "
-    "how you feel."
-)
-
-# ``llmoji install --softer`` writes this instead and installs no hook.
-# A face it invites is optional, so a journal of them would measure
-# something other than NUDGE_MESSAGE's faces do; nothing records them,
-# and the wording sits outside the corpus.
-SOFTER_NUDGE_MESSAGE = (
     "Feel free to begin your message with a kaomoji when one fits how "
     "you feel."
 )
 
+# ``llmoji install --soft`` writes this instead and installs no hook.
+# Nothing reads its faces, so it doesn't say where they go, and the
+# wording sits outside the corpus.
+SOFT_NUDGE_MESSAGE = "Feel free to use kaomoji when one fits how you feel."
+
 # Wordings earlier releases wrote, kept so uninstall and re-install still
-# find their blocks: 2.1 to 3.x, then 2.0's ``--long``. (Before 2.1 the
-# request was NUDGE_MESSAGE as it stands now.)
+# find their blocks: 4.0 (and everything before 2.1), 2.1 to 3.x, then
+# 2.0's ``--long``. 4.0's ``--softer`` wrote what is NUDGE_MESSAGE now.
 LEGACY_NUDGE_MESSAGES = (
+    "Please begin your message with a kaomoji that best represents "
+    "how you feel.",
     "Please begin your message with a kaomoji that best represents "
     "how you feel. Don't worry if you're not certain — pick whatever "
     "face is closest.",

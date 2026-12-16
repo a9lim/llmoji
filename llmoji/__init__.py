@@ -18,7 +18,7 @@ mean, so it wants a major version and a dataset-card update):
 from __future__ import annotations
 
 # Single source of the version; hatch reads this literal at build time.
-__version__ = "4.0.0"
+__version__ = "5.0.0"
 
 from ._util import flatten_synthesis
 from .scrape import ScrapeRow

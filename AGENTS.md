@@ -14,8 +14,9 @@ data collection only, with no torch or matplotlib.
 As of 2026-10-25 the dataset has exactly one submission, a9's own; the
 users llmoji answers to are a9's machines and anyone who might submit.
 llmoji-study was archived on 2026-11-21 with the study finished, and
-since 2026-12-15 a9's machines run `install --softer`, which journals
-nothing: their journals hold what was captured up to then.
+a9's machines have journaled nothing since 2026-12-15 (4.0's
+`install --softer`, then `install --soft` from 5.0): their journals
+hold what was captured up to then.
 
 ## Pipeline
 
@@ -71,7 +72,8 @@ PR body, hand-edit the dataset card, and expect a major version.
   circumplex anchors over a 9-cell PAD grid, 24 extension words),
   `SYNTHESIS_SCHEMA` (two arrays over disjoint enums, nothing
   free-form), `SYNTHESIZE_PROMPT`, the pinned models
-  (`claude-haiku-5-5`, `gpt-6-luna` since 3.0), `NUDGE_MESSAGE`. A
+  (`claude-haiku-5-5`, `gpt-6-luna` since 3.0), `NUDGE_MESSAGE` (an
+  invitation since 5.0, a request before). A
   lexicon or schema change bumps `LEXICON_VERSION` and the snapshot in
   `tests/test_lexicon_evolution.py` in the same commit.
 - **Journal row**: six string fields, `{ts, model, cwd, kaomoji,
@@ -89,8 +91,8 @@ PR body, hand-edit the dataset card, and expect a major version.
   (`~/.claude/CLAUDE.md`), `codex` (`~/.codex/AGENTS.md`), `grok`
   (`~/.grok/AGENTS.md`), `antigravity` (`~/.gemini/GEMINI.md`). The
   block is `## Kaomoji\n\n<NUDGE_MESSAGE>` appended at EOF.
-  `SOFTER_NUDGE_MESSAGE` isn't on this list: `--softer` installs no
-  hook, so nothing its wording asks for reaches a corpus.
+  `SOFT_NUDGE_MESSAGE` isn't on this list: `--soft` installs no hook,
+  so nothing its wording invites reaches a corpus.
 
 Free to change: everything else, including the cache key derivation,
 `INSTANCE_SAMPLE_CAP` / seed, `ScrapeRow`, CLI flags beyond the targets
@@ -99,9 +101,9 @@ and backends.
 ## Commands
 
 ```
-llmoji install [<provider>] [--softer] [--yes]
+llmoji install [<provider>] [--soft] [--yes]
                                         hook + registration + doc block;
-                                        --softer: softer block, no hook;
+                                        --soft: soft block, no hook;
                                         no provider: every harness found
 llmoji uninstall [<provider>] [--yes]   inverse; journals kept
 llmoji status [--provider P] [--stats] [--top N] [--json]
@@ -191,28 +193,38 @@ the imports costs about 45 ms per Stop.
 On a9's machines llmoji is an editable install in the shared uv venv, so
 a hook installed there runs this checkout, and a broken `llmoji.hook`
 import on `dev` would silently stop its capture (errors land in the
-log). Under `--softer` they have no hook to break.
+log). Under `--soft` they have no hook to break.
 
-### `--softer` journals nothing
+### Two modes, one of them journaled
 
-`install --softer` writes `SOFTER_NUDGE_MESSAGE` ("Feel free to begin
-your message with a kaomoji when one fits how you feel.") and takes out
-the hook and its registration; a plain `install` puts them back. Faces
-the softer wording invites are optional, so they measure something
-other than the default's do, and capture would see only the ones that
-happened to open a message. Recording them would put two instruments in
-one cell with nothing to tell them apart, which is how 2.0's
-`--long`/`--short` arms ended up unrecoverable. So nothing records
-them: `import` skips a harness whose block is the softer one, since its
-sessions now mix both kinds.
+`install` writes `NUDGE_MESSAGE` ("Feel free to begin your message with
+a kaomoji when one fits how you feel.") and the hook; `install --soft`
+writes `SOFT_NUDGE_MESSAGE` ("Feel free to use kaomoji when one fits
+how you feel.") and takes the hook and its registration out. Each
+wording pins the face only as far as its capture needs: the default
+asks for the start of the message because capture reads only a face
+that opens one, and the soft one leaves the place open because nothing
+reads it. `import` skips a harness installed `--soft`, since its
+sessions hold faces from anywhere in a message.
+
+Until 5.0 the default asked for a face on every message, and 4.0's
+`--softer` wrote the invitation that is the default now. A journal
+therefore holds requested faces up to its upgrade and chosen ones after:
+one kind per release line, told apart by the bundle's `llmoji_version`,
+except in a journal kept across the upgrade. 2.0's `--long`/`--short`
+arms ended up unrecoverable for lack of exactly that: two kinds fed one
+journal at once with nothing to tell them apart. The journal records
+only messages that have a face, so how often a model chose none can't be
+recovered; counting faceless turns would be the add-on.
 
 The block in the instructions file is the mode. `status` reports it as
-`mode` (`default`, `softer` or `null`), and `healthy` means what that
-mode installs is in place: the current hook for `default`, no hook and
-no registration for `softer`. Blocks match only as whole lines, because
-today's default wording opens 2.1–3.x's, which goes on along the same
-line; a substring match would call the old block current and strip
-would leave its second sentence behind.
+`mode` (`default`, `soft` or `null`), and `healthy` means what that mode
+installs is in place: the current hook for `default`, no hook and no
+registration for `soft`. 4.0's `--softer` block is today's default
+text, so a 4.0 soft install reads as `default` with its hook missing
+until `install --soft` rewrites it. Blocks match only as whole lines,
+because 4.0's wording opens 2.1–3.x's, which goes on along the same
+line; a substring match would strip only the first sentence.
 
 ### The live append and the fold
 
@@ -312,7 +324,7 @@ llmoji-study are CC-BY-SA-4.0.
 
 - `~/Work/meta/bootstrap/lib.sh` (`kaomoji_hooks`) reads `llmoji status
   --provider P --json` for `providers[0].mode` and `.healthy`, and runs
-  `llmoji install --softer P` unless they're `softer` and true.
+  `llmoji install --soft P` unless they're `soft` and true.
 - [`llmoji-experiment`](https://github.com/a9lim/llmoji-experiment)
   (archived 2026-11-20, read-only) imported `canonicalize_kaomoji`,
   `extract`, `is_kaomoji_candidate`, `iter_journal`, `iter_claude_export`
