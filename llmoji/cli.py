@@ -84,8 +84,8 @@ def _each(names: list[str], action: Callable[[str], None]) -> int:
 def _install(name: str, mode: Mode) -> None:
     p = get_provider(name)
     p.install(mode)
-    if mode == "softer":
-        print(f"installed {name} --softer: kaomoji block in {p.doc_path}, no journal hook")
+    if mode == "soft":
+        print(f"installed {name} --soft: kaomoji block in {p.doc_path}, no journal hook")
     else:
         print(f"installed {name}: hook {p.hook_path}, kaomoji block in {p.doc_path}")
 
@@ -97,7 +97,7 @@ def _uninstall(name: str) -> None:
 
 
 def _cmd_install(args: argparse.Namespace) -> int:
-    mode: Mode = "softer" if args.softer else "default"
+    mode: Mode = "soft" if args.soft else "default"
     names = [args.provider] if args.provider else _detected(list(PROVIDERS), "install into", args.yes)
     return 2 if names is None else _each(names, lambda name: _install(name, mode))
 
@@ -112,7 +112,7 @@ def _issues(s: ProviderStatus) -> list[str]:
     nothing is installed."""
     if s.settings_error is not None:
         return [f"settings unparseable: {s.settings_error}"]
-    if s.mode == "softer":
+    if s.mode == "soft":
         return ["journal hook still installed"] if s.hook_exists or s.registered else []
     if s.mode is None and not (s.hook_exists or s.registered):
         return []  # not installed
@@ -196,12 +196,12 @@ def _cmd_status(args: argparse.Namespace) -> int:
     for s in statuses:
         issues = _issues(s)
         if s.healthy:
-            state = "ok, softer" if s.mode == "softer" else "ok"
+            state = "ok, soft" if s.mode == "soft" else "ok"
         else:
             state = "issues" if issues else "not installed"
         journal = human_bytes(s.journal_bytes) if s.journal_path.exists() else "no journal"
         print(f"  {s.name:<12} {state:<14} journal {s.journal_path} ({journal})")
-        repair = f"llmoji install {'--softer ' if s.mode == 'softer' else ''}{s.name}"
+        repair = f"llmoji install {'--soft ' if s.mode == 'soft' else ''}{s.name}"
         for issue in issues:
             print(f"      ! {issue} — `{repair}` repairs it")
     if errors.exists():
@@ -247,12 +247,12 @@ def _cmd_import(args: argparse.Namespace) -> int:
     from .capture import import_provider
 
     asked = [args.provider] if args.provider else [n for n in PROVIDERS if get_provider(n).importable]
-    # A harness installed --softer is invited to optional faces, which no
-    # journal records; replaying its sessions would mix them in.
+    # A harness installed --soft journals nothing, and its faces can sit
+    # anywhere in a message; replaying its sessions would mix them in.
     candidates = []
     for n in asked:
-        if get_provider(n).mode == "softer":
-            print(f"skipping {n}: installed --softer, so its faces aren't journaled.", file=sys.stderr)
+        if get_provider(n).mode == "soft":
+            print(f"skipping {n}: installed --soft, so its faces aren't journaled.", file=sys.stderr)
         else:
             candidates.append(n)
     if not candidates:
@@ -363,9 +363,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     sp.add_argument("provider", nargs="?", choices=providers)
     sp.add_argument(
-        "--softer", action="store_true",
-        help="invite a kaomoji when one fits instead, and install no journal hook "
-        "(taking out one already installed)",
+        "--soft", action="store_true",
+        help="invite a kaomoji anywhere in a message instead, and install no journal "
+        "hook (taking out one already installed)",
     )
     sp.add_argument("--yes", action="store_true", help="skip the autodetect prompt")
     sp.set_defaults(func=_cmd_install)

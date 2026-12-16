@@ -6,10 +6,9 @@ kaomoji request is appended to, how to read the harness's transcripts
 into journal rows, and where its journal lives.
 
 Install has two modes. ``default`` appends :data:`NUDGE_MESSAGE` and
-installs the journal hook. ``softer`` appends
-:data:`SOFTER_NUDGE_MESSAGE`, which invites a face rather than asking
-for one, and installs no hook: optional faces would mean something
-other than the corpus's, so they aren't recorded.
+installs the journal hook. ``soft`` appends :data:`SOFT_NUDGE_MESSAGE`,
+which leaves the face's place in the message open, and installs no
+hook.
 
 The installed hook is a shim that runs ``python -m llmoji.hook <name>``
 with the interpreter that installed it. Live capture and ``llmoji
@@ -30,24 +29,24 @@ from typing import Any, Literal, cast
 
 from .._util import atomic_write_text, write_json
 from ..scrape import ScrapeRow
-from ..synth_prompts import LEGACY_NUDGE_MESSAGES, NUDGE_MESSAGE, SOFTER_NUDGE_MESSAGE
+from ..synth_prompts import LEGACY_NUDGE_MESSAGES, NUDGE_MESSAGE, SOFT_NUDGE_MESSAGE
 
-Mode = Literal["default", "softer"]
-MODES: tuple[Mode, ...] = ("default", "softer")
+Mode = Literal["default", "soft"]
+MODES: tuple[Mode, ...] = ("default", "soft")
 
 DOC_HEADING = "## Kaomoji"
 DOC_BLOCKS: dict[Mode, str] = {
     "default": f"{DOC_HEADING}\n\n{NUDGE_MESSAGE}",
-    "softer": f"{DOC_HEADING}\n\n{SOFTER_NUDGE_MESSAGE}",
+    "soft": f"{DOC_HEADING}\n\n{SOFT_NUDGE_MESSAGE}",
 }
 
 # Every block install has ever appended, both current ones included.
 # Install and uninstall strip all of them, each only where it stands as
-# a whole paragraph: today's default wording is a prefix of 2.1's.
+# a whole paragraph: 4.0's wording is a prefix of 2.1's.
 _KNOWN_BLOCKS = tuple(
     f"{heading}\n\n{message}"
     for heading in (DOC_HEADING, "# Kaomoji")
-    for message in (NUDGE_MESSAGE, SOFTER_NUDGE_MESSAGE, *LEGACY_NUDGE_MESSAGES)
+    for message in (NUDGE_MESSAGE, SOFT_NUDGE_MESSAGE, *LEGACY_NUDGE_MESSAGES)
 )
 
 
@@ -109,7 +108,7 @@ class ProviderStatus:
             return False
         if self.mode == "default":
             return self.installed and self.hook_current
-        if self.mode == "softer":
+        if self.mode == "soft":
             return not (self.hook_exists or self.registered)
         return False
 
@@ -179,11 +178,11 @@ class Provider:
 
     def install(self, mode: Mode = "default") -> None:
         """Idempotent, and switches modes. ``default``: register the
-        hook, write it, append the kaomoji block. ``softer``: take out
-        any hook and its registration, append the softer block. The
-        settings file is read first, so a corrupt one is refused before
-        anything is written."""
-        if mode == "softer":
+        hook, write it, append the kaomoji block. ``soft``: take out any
+        hook and its registration, append the soft block. The settings
+        file is read first, so a corrupt one is refused before anything
+        is written."""
+        if mode == "soft":
             load_json_strict(self.settings_path)
             self._remove_hook()
         else:

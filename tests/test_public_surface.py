@@ -24,8 +24,8 @@ import pytest
 import llmoji
 
 
-def test_all_exports_resolve_and_version_is_4_0_0():
-    assert llmoji.__version__ == "4.0.0"
+def test_all_exports_resolve_and_version_is_5_0_0():
+    assert llmoji.__version__ == "5.0.0"
     assert len(set(llmoji.__all__)) == len(llmoji.__all__)
     for name in llmoji.__all__:
         assert hasattr(llmoji, name), f"llmoji.__all__ lists missing {name!r}"

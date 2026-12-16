@@ -21,7 +21,7 @@ from llmoji.providers.base import DOC_BLOCKS, _merge_doc_block, _strip_doc_block
 from llmoji.synth_prompts import LEGACY_NUDGE_MESSAGES, NUDGE_MESSAGE
 
 DOC_BLOCK = DOC_BLOCKS["default"]
-SOFT_BLOCK = DOC_BLOCKS["softer"]
+SOFT_BLOCK = DOC_BLOCKS["soft"]
 
 PROSE = "# My rules\n\nBe kind.\n"
 
@@ -60,19 +60,19 @@ def test_install_roundtrip(name: str) -> None:
     assert not p.hook_path.exists()
 
 
-# --- --softer ---
+# --- --soft ---
 
 
 @pytest.mark.parametrize("name", list(PROVIDERS))
-def test_softer_switches_off_the_hook_and_back(name: str) -> None:
+def test_soft_switches_off_the_hook_and_back(name: str) -> None:
     p = get_provider(name)
     p.doc_path.parent.mkdir(parents=True, exist_ok=True)
     p.doc_path.write_text(PROSE)
     p.install()
-    p.install("softer")
-    p.install("softer")  # idempotent
+    p.install("soft")
+    p.install("soft")  # idempotent
     s = p.status()
-    assert s.healthy and s.mode == "softer", s
+    assert s.healthy and s.mode == "soft", s
     assert not s.hook_exists and not s.registered
     assert p.doc_path.read_text() == PROSE + "\n" + SOFT_BLOCK + "\n"
 
@@ -81,50 +81,50 @@ def test_softer_switches_off_the_hook_and_back(name: str) -> None:
     assert s.healthy and s.mode == "default", s
     assert p.doc_path.read_text() == PROSE + "\n" + DOC_BLOCK + "\n"
 
-    p.install("softer")
+    p.install("soft")
     p.uninstall()
     assert p.status().mode is None
     assert p.doc_path.read_text() == PROSE
 
 
-def test_softer_leaves_no_registration_files(sandbox_home: Path) -> None:
+def test_soft_leaves_no_registration_files(sandbox_home: Path) -> None:
     """Grok's hook file and Antigravity's plugin are llmoji's own: an
     empty one would sit in the harness's hook list."""
     for name in ("grok", "antigravity"):
         get_provider(name).install()
-        get_provider(name).install("softer")
+        get_provider(name).install("soft")
     assert not (sandbox_home / ".grok" / "hooks" / "llmoji.json").exists()
     assert not (sandbox_home / ".gemini" / "config" / "plugins").exists()
     codex = get_provider("codex")
     codex.install()
-    codex.install("softer")
+    codex.install("soft")
     assert _json(codex.settings_path) == {}
 
 
-def test_softer_from_scratch_writes_only_the_block() -> None:
+def test_soft_from_scratch_writes_only_the_block() -> None:
     p = get_provider("claude_code")
-    p.install("softer")
+    p.install("soft")
     assert p.doc_path.read_text() == SOFT_BLOCK + "\n"
     assert not p.settings_path.exists() and not p.hooks_dir.exists()
     assert p.status().healthy
 
 
-def test_a_hook_left_beside_the_softer_block_is_unhealthy(capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_hook_left_beside_the_soft_block_is_unhealthy(capsys: pytest.CaptureFixture[str]) -> None:
     p = get_provider("codex")
-    p.install("softer")
+    p.install("soft")
     p.hook_path.parent.mkdir(parents=True)
     p.hook_path.write_text(p.render_hook())
     assert not p.status().healthy
     assert cli.main(["status"]) == 0
-    assert "journal hook still installed — `llmoji install --softer codex`" in capsys.readouterr().out
+    assert "journal hook still installed — `llmoji install --soft codex`" in capsys.readouterr().out
 
 
-def test_softer_refuses_corrupt_settings_before_writing() -> None:
+def test_soft_refuses_corrupt_settings_before_writing() -> None:
     p = get_provider("claude_code")
     p.settings_path.parent.mkdir(parents=True)
     p.settings_path.write_text("{broken")
     with pytest.raises(SettingsCorruptError):
-        p.install("softer")
+        p.install("soft")
     assert not p.doc_path.exists()
 
 
@@ -266,12 +266,11 @@ def test_merge_doc_block() -> None:
 
 
 @pytest.mark.parametrize("old", [
-    f"## Kaomoji\n\n{LEGACY_NUDGE_MESSAGES[0]}",
-    f"## Kaomoji\n\n{LEGACY_NUDGE_MESSAGES[1]}",
-    f"# Kaomoji\n\n{NUDGE_MESSAGE}",
+    *(f"## Kaomoji\n\n{m}" for m in LEGACY_NUDGE_MESSAGES),
     f"# Kaomoji\n\n{LEGACY_NUDGE_MESSAGES[0]}",
+    f"# Kaomoji\n\n{LEGACY_NUDGE_MESSAGES[1]}",
 ])
-@pytest.mark.parametrize("mode", ["default", "softer"])
+@pytest.mark.parametrize("mode", ["default", "soft"])
 def test_earlier_releases_blocks_are_replaced_and_stripped(old: str, mode: Mode) -> None:
     doc = PROSE + "\n" + old + "\n"
     assert doc_mode(doc) is None
@@ -280,20 +279,35 @@ def test_earlier_releases_blocks_are_replaced_and_stripped(old: str, mode: Mode)
 
 
 def test_the_3x_block_is_not_read_as_its_prefix() -> None:
-    """Today's default wording opens 2.1–3.x's, which carries on along
-    the same line: matching it as a substring would call the old block
-    current and leave its second sentence behind on strip."""
-    assert LEGACY_NUDGE_MESSAGES[0].startswith(NUDGE_MESSAGE)
-    doc = f"## Kaomoji\n\n{LEGACY_NUDGE_MESSAGES[0]}"
-    assert doc_mode(doc) is None
+    """4.0's wording opens 2.1–3.x's, which carries on along the same
+    line: matching it as a substring would strip only the first sentence
+    and leave the second behind."""
+    assert LEGACY_NUDGE_MESSAGES[1].startswith(LEGACY_NUDGE_MESSAGES[0])
+    doc = f"## Kaomoji\n\n{LEGACY_NUDGE_MESSAGES[1]}"
     assert _strip_doc_block(doc) == ""
     assert _merge_doc_block(doc) == DOC_BLOCK + "\n"
+
+
+def test_a_4_0_softer_install_reads_as_default_without_its_hook(capsys: pytest.CaptureFixture[str]) -> None:
+    """4.0's ``--softer`` wrote what is the default request now, with no
+    hook beside it: status sends it to a plain install, and ``--soft``
+    turns it into today's soft block."""
+    p = get_provider("claude_code")
+    p.doc_path.parent.mkdir(parents=True)
+    p.doc_path.write_text(PROSE + "\n## Kaomoji\n\n" + NUDGE_MESSAGE + "\n")
+    s = p.status()
+    assert s.mode == "default" and not s.installed and not s.healthy
+    assert cli.main(["status"]) == 0
+    assert "hook missing or unregistered — `llmoji install claude_code`" in capsys.readouterr().out
+    p.install("soft")
+    assert p.status().healthy
+    assert p.doc_path.read_text() == PROSE + "\n" + SOFT_BLOCK + "\n"
 
 
 def test_every_block_is_stripped_when_two_were_left() -> None:
     doc = PROSE + "\n" + DOC_BLOCK + "\n\n" + SOFT_BLOCK + "\n"
     assert _strip_doc_block(doc) == PROSE
-    assert _merge_doc_block(doc, "softer") == PROSE + "\n" + SOFT_BLOCK + "\n"
+    assert _merge_doc_block(doc, "soft") == PROSE + "\n" + SOFT_BLOCK + "\n"
 
 
 def test_a_hand_edited_block_is_left_alone() -> None:
@@ -352,27 +366,27 @@ def test_cli_status_json(capsys: pytest.CaptureFixture[str]) -> None:
     assert out["stats"]["rows_total"] == 0
 
 
-def test_cli_install_softer(sandbox_home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_install_soft(sandbox_home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (sandbox_home / ".claude").mkdir()
     (sandbox_home / ".codex").mkdir()
     assert cli.main(["install", "--yes"]) == 0
-    assert cli.main(["install", "--softer", "--yes"]) == 0
-    assert "installed codex --softer" in capsys.readouterr().out
+    assert cli.main(["install", "--soft", "--yes"]) == 0
+    assert "installed codex --soft" in capsys.readouterr().out
     assert cli.main(["status", "--json"]) == 0
     by_name = {p["name"]: p for p in json.loads(capsys.readouterr().out)["providers"]}
     for name in ("claude_code", "codex"):
-        assert by_name[name]["mode"] == "softer" and by_name[name]["healthy"]
+        assert by_name[name]["mode"] == "soft" and by_name[name]["healthy"]
         assert not by_name[name]["installed"]
     assert cli.main(["status"]) == 0
-    assert "ok, softer" in capsys.readouterr().out
+    assert "ok, soft" in capsys.readouterr().out
 
 
-def test_cli_import_skips_a_softer_harness(sandbox_home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_import_skips_a_soft_harness(sandbox_home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Its sessions hold optional faces; replaying them into the journal
     would mix them with the ones the default request asked for."""
-    get_provider("codex").install("softer")
+    get_provider("codex").install("soft")
     assert cli.main(["import", "codex"]) == 2
-    assert "skipping codex: installed --softer" in capsys.readouterr().err
+    assert "skipping codex: installed --soft" in capsys.readouterr().err
     assert not get_provider("codex").journal_path.exists()
     get_provider("claude_code").install()
     assert cli.main(["import", "--yes"]) == 0
